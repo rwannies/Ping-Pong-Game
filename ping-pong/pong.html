@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pong Game</title>
+  <style>
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      margin: 0;
+      background: linear-gradient(#e0e0e0, #f5f5f5);
+      font-family: 'Arial', sans-serif;
+    }
+    #game-container {
+      position: relative;
+      border: 3px solid #222;
+      background: linear-gradient(#1a1a1a, #333);
+      border-radius: 10px;
+      box-shadow: 0 0 20px rgba(0, 0, 0, 0.3);
+      width: 800px;
+      max-width: 90%;
+    }
+    canvas {
+      display: block;
+      border-radius: 7px;
+    }
+    #score {
+      font-size: 28px;
+      font-weight: bold;
+      color: #fff;
+      text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+      margin-bottom: 15px;
+      background: rgba(0, 0, 0, 0.2);
+      padding: 10px 20px;
+      border-radius: 5px;
+    }
+    #game-over, #start-screen {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      background: rgba(0, 0, 0, 0.9);
+      color: white;
+      padding: 30px;
+      border-radius: 15px;
+      box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+      animation: fadeIn 0.5s ease-in;
+      width: 80%;
+      max-width: 500px;
+    }
+    #game-over {
+      display: none;
+    }
+    #start-screen {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    #start-screen h1 {
+      font-size: 50px;
+      margin: 0 0 20px;
+      text-shadow: 3px 3px 5px rgba(0, 0, 0, 0.6);
+      color: #00ffcc;
+    }
+    #start-screen p, #game-over p {
+      font-size: 18px;
+      margin: 10px 0;
+    }
+    #start-screen button, #game-over button {
+      margin-top: 20px;
+      padding: 15px 30px;
+      font-size: 20px;
+      cursor: pointer;
+      background: linear-gradient(#2196F3, #1976D2);
+      color: white;
+      border: none;
+      border-radius: 5px;
+      transition: background 0.3s, transform 0.2s;
+    }
+    #start-screen button:hover, #game-over button:hover {
+      background: linear-gradient(#1976D2, #1565C0);
+      transform: scale(1.05);
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translate(-50%, -60%); }
+      to { opacity: 1; transform: translate(-50%, -50%); }
+    }
+  </style>
+</head>
+<body>
+  <div id="score">Player: 0 | AI: 0</div>
+  <div id="game-container">
+    <canvas id="gameCanvas" width="800" height="400"></canvas>
+    <div id="start-screen">
+      <h1>Pong</h1>
+      <p>Move your mouse to control the left paddle.</p>
+      <p>Hit the ball to score against the AI.</p>
+      <p>First to 5 points wins! Press 'P' to pause.</p>
+      <button onclick="startGame()">Start Game</button>
+    </div>
+    <div id="game-over">
+      <h2>Game Over</h2>
+      <p>Player: <span id="final-player-score">0</span> | AI: <span id="final-ai-score">0</span></p>
+      <button onclick="restartGame()">Restart</button>
+    </div>
+  </div>
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const paddleWidth = 10;
+    const paddleHeight = 60;
+    const ballSize = 10;
+    let playerY = (canvas.height - paddleHeight) / 2;
+    let aiY = (canvas.height - paddleHeight) / 2;
+    let ballX = canvas.width / 2;
+    let ballY = canvas.height / 2;
+    let ballSpeedX = 5;
+    let ballSpeedY = 3;
+    let playerScore = 0;
+    let aiScore = 0;
+    let gameOver = false;
+    let gameStarted = false;
+    let isPaused = false;
+    let ballSpeedIncrement = 0.2;
+
+    document.addEventListener('mousemove', (e) => {
+      if (!gameStarted || gameOver || isPaused) return;
+      const rect = canvas.getBoundingClientRect();
+      playerY = e.clientY - rect.top - paddleHeight / 2;
+      if (playerY < 0) playerY = 0;
+      if (playerY > canvas.height - paddleHeight) playerY = canvas.height - paddleHeight;
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'p' || e.key === 'P') {
+        if (gameStarted && !gameOver) {
+          isPaused = !isPaused;
+          if (!isPaused) gameLoop = setInterval(drawGame, 1000 / 60);
+          else clearInterval(gameLoop);
+        }
+      }
+    });
+
+    function drawGame() {
+      if (!gameStarted || gameOver || isPaused) return;
+
+      // Clear canvas
+      ctx.fillStyle = 'black';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Draw center line
+      ctx.setLineDash([10, 15]);
+      ctx.beginPath();
+      ctx.moveTo(canvas.width / 2, 0);
+      ctx.lineTo(canvas.width / 2, canvas.height);
+      ctx.strokeStyle = 'white';
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Draw paddles with rounded edges
+      ctx.fillStyle = 'white';
+      ctx.beginPath();
+      ctx.roundRect(20, playerY, paddleWidth, paddleHeight, 5);
+      ctx.roundRect(canvas.width - paddleWidth - 20, aiY, paddleWidth, paddleHeight, 5);
+      ctx.fill();
+
+      // Draw ball with glow
+      ctx.beginPath();
+      ctx.arc(ballX, ballY, ballSize / 2, 0, Math.PI * 2);
+      ctx.fillStyle = 'white';
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = '#00ffcc';
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.closePath();
+
+      // Move ball
+      ballX += ballSpeedX;
+      ballY += ballSpeedY;
+
+      // Ball collision with top and bottom
+      if (ballY <= 0 || ballY >= canvas.height) {
+        ballSpeedY = -ballSpeedY;
+      }
+
+      // Ball collision with paddles
+      if (
+        (ballX <= 30 && ballY >= playerY && ballY <= playerY + paddleHeight) ||
+        (ballX >= canvas.width - 30 && ballY >= aiY && ballY <= aiY + paddleHeight)
+      ) {
+        const paddleY = ballX <= 30 ? playerY : aiY;
+        const hitPos = (ballY - paddleY) / paddleHeight; // -0.5 to 0.5
+        ballSpeedY = hitPos * 8; // Adjust vertical speed based on hit position
+        ballSpeedX = -ballSpeedX * (1 + ballSpeedIncrement);
+        if (Math.abs(ballSpeedX) > 12) ballSpeedX = ballSpeedX > 0 ? 12 : -12; // Cap speed
+      }
+
+      // Score points
+      if (ballX <= 0) {
+        aiScore++;
+        resetBall();
+      } else if (ballX >= canvas.width) {
+        playerScore++;
+        resetBall();
+      }
+
+      // Update score
+      document.getElementById('score').textContent = `Player: ${playerScore} | AI: ${aiScore}`;
+
+      // Improved AI
+      const aiSpeed = 4;
+      const targetY = ballY + (Math.random() - 0.5) * 20; // Add slight randomness
+      if (aiY + paddleHeight / 2 < targetY) {
+        aiY += aiSpeed;
+      } else if (aiY + paddleHeight / 2 > targetY) {
+        aiY -= aiSpeed;
+      }
+      if (aiY < 0) aiY = 0;
+      if (aiY > canvas.height - paddleHeight) aiY = canvas.height - paddleHeight;
+
+      // Check game over
+      if (playerScore >= 5 || aiScore >= 5) {
+        endGame();
+      }
+    }
+
+    function resetBall() {
+      ballX = canvas.width / 2;
+      ballY = canvas.height / 2;
+      ballSpeedX = (Math.random() > 0.5 ? 5 : -5) * (1 + ballSpeedIncrement);
+      ballSpeedY = (Math.random() * 4 - 2);
+    }
+
+    function endGame() {
+      gameOver = true;
+      clearInterval(gameLoop);
+      const gameOverScreen = document.getElementById('game-over');
+      document.getElementById('final-player-score').textContent = playerScore;
+      document.getElementById('final-ai-score').textContent = aiScore;
+      gameOverScreen.style.display = 'block';
+    }
+
+    function restartGame() {
+      playerY = (canvas.height - paddleHeight) / 2;
+      aiY = (canvas.height - paddleHeight) / 2;
+      ballX = canvas.width / 2;
+      ballY = canvas.height / 2;
+      ballSpeedX = 5;
+      ballSpeedY = 3;
+      ballSpeedIncrement = 0.2;
+      playerScore = 0;
+      aiScore = 0;
+      gameOver = false;
+      gameStarted = true;
+      isPaused = false;
+      document.getElementById('score').textContent = `Player: ${playerScore} | AI: ${aiScore}`;
+      document.getElementById('game-over').style.display = 'none';
+      document.getElementById('start-screen').style.display = 'none';
+      gameLoop = setInterval(drawGame, 1000 / 60);
+    }
+
+    function startGame() {
+      gameStarted = true;
+      isPaused = false;
+      document.getElementById('start-screen').style.display = 'none';
+      gameLoop = setInterval(drawGame, 1000 / 60);
+    }
+  </script>
+</body>
+</html>
